@@ -2214,17 +2214,22 @@ once a node has received its peer's `channel_reestablish`:
   - MUST keep those reserves until the next such exchange.
   - If it used a transaction in place of its peer's above, until the next such
     exchange:
+    - MUST NOT send an update that the reserves it would have taken from its
+      peer's `my_current_funding_locked` as sent do not allow, using the
+      channel funding transaction if that is missing or names an unknown
+      transaction, other than one it first sent before this exchange and is
+      sending again with a `commitment_signed` it has to send again.
     - MUST NOT close the connection or fail the channel for the channel
       reserve over an `update_add_htlc` or `update_fee` it receives, or over a
-      `commitment_signed`, if the reserves it would have taken from its peer's
-      `my_current_funding_locked` as sent allow it, using the channel funding
-      transaction if that is missing or names an unknown transaction.
+      `commitment_signed`, if those reserves allow it.
   - MUST remember the last `splice_locked` it received from its peer across
     disconnections and restarts.
 
 Until its first such exchange, a channel uses the channel reserves set at
 channel opening. Once a node has sent and received `splice_locked`, it MAY
-disconnect and reconnect so that the new reserves take effect.
+disconnect and reconnect so that the new reserves take effect, and reconnect a
+second time to send under them, since its own updates keep the reserves before
+the change until the next exchange (see below).
 
 Once the reserves change at an exchange, a node:
   - MUST NOT send an update the new reserves do not allow, other than one it
@@ -2281,9 +2286,12 @@ channel to be recovered, or for the node to learn the lock again from its
 peer's `my_current_funding_locked`. The two then disagree on that connection:
 the node that lost its record takes the reserves its own named transaction
 gives, while its peer takes those of the substituted one. So the node that
-substitutes holds its own updates to the reserves it took, but accepts its
-peer's under those its peer's named transaction gives, until the next
-exchange, by which its peer has learned the lock again and names it itself. A
+substitutes keeps its own updates within both, and accepts its peer's under
+those its peer's named transaction gives, until the next exchange, by which
+its peer has learned the lock again and names it itself. Both matter because
+nothing need change for the substituting node at that exchange: after a
+splice-out, the reserves it already uses are the lower ones, and its peer
+holds it to the higher reserves of the earlier transaction. A
 peer that names less on purpose gains, on that connection, at most the
 difference between the two reserves, the same bound the leniency below
 concedes. The node that lost its record cannot take its peer's named
@@ -2299,7 +2307,9 @@ a spliced channel is funded by both sides.
 The reserves change only at an exchange, so after a lock they stay as they
 were until the nodes reconnect. After a splice-out the old reserves can be
 higher than a side's new balance allows, and that side can add no HTLC until
-then; the MAY above lets either node bring the exchange forward. A
+then; the MAY above lets either node bring the exchange forward, and since a
+node's own updates keep the old reserves until the exchange after the change,
+it takes a second reconnection before that side can use the lower ones. A
 disconnection drops every channel with that peer, so an implementation can
 limit it to when the old reserves block an update it wants to send and nothing
 is outstanding. Switching at a commitment boundary instead, the way `update_fee`
